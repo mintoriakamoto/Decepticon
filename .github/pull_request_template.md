@@ -1,3 +1,7 @@
+> First contribution? [Request a vouch](https://github.com/BitterSecurity/Decepticon/discussions/new?category=vouch-request)
+> in your own words and wait for maintainer approval **before submitting**, including drafts.
+> [Unvouched PRs close automatically](https://github.com/BitterSecurity/Decepticon/blob/main/CONTRIBUTING.md#first-time-contributors).
+
 ## Summary
 
 <!--
@@ -41,6 +45,9 @@ Per [QUALITY_BAR §Hard limits](../docs/QUALITY_BAR.md#hard-limits): ≤ 400 run
 
 ## End-to-end verification
 
+Remove credentials, private paths, targets, prompts and session identifiers
+from all evidence, including screenshots. Use synthetic examples.
+
 **Required.** One paragraph naming the exact commands you ran on your
 machine and the exact behavior you observed. "Tested locally," "all
 tests pass," and "should work" are not verification statements — they
@@ -48,6 +55,11 @@ are reasons to close the PR. See
 [QUALITY_BAR §Wired end-to-end](../docs/QUALITY_BAR.md#wired-end-to-end-locally-verified--no-exceptions).
 If you genuinely could not run a part of the change locally, say so
 explicitly here and name what you did instead.
+
+For a change to existing code, name the affected behavior that should stay
+the same. Run the same focused check with the same expected result on the base
+and proposed revisions, and record the outcome on each. If you could not run
+the baseline, say what remains unverified.
 
 <!--
 Example that meets the bar:

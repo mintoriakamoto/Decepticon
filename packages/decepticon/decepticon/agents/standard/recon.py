@@ -54,6 +54,8 @@ from decepticon.tools.bash import BASH_TOOLS
 from decepticon.tools.bash.bash import set_sandbox
 from decepticon.tools.browser.agent_tools import agent_browser_tools
 from decepticon.tools.references.tools import killchain_lookup, oneliner_search
+from decepticon.tools.research.noise import NOISE_TOOLS
+from decepticon.tools.research.traces import TRACE_TOOLS
 from decepticon.tools.web.search import web_fetch, web_search
 from decepticon_core.plugin_loader import SubAgentSpec, is_bundle_enabled, load_plugin_callbacks
 
@@ -74,6 +76,8 @@ _STANDARD_TOOLS: dict[str, Any] = {
         web_fetch,
         # Execution
         *BASH_TOOLS,
+        *NOISE_TOOLS,
+        *TRACE_TOOLS,
         # Engagement browser (provider-selected, docs/design/browser-providers.md)
         *agent_browser_tools(),
     ]
@@ -153,7 +157,7 @@ def create_recon_agent(
     if system_prompt is None:
         system_prompt = load_prompt(_ROLE, shared=["bash"])
 
-    return create_agent(
+    agent = create_agent(
         llm,
         system_prompt=system_prompt,
         tools=tools,
@@ -162,9 +166,12 @@ def create_recon_agent(
             StepBudgetMiddleware(total_steps=recursion_limit or _RECURSION_LIMIT),
         ],
         name=_ROLE,
-    ).with_config(
+    )
+    return agent.with_config(
         {
-            "recursion_limit": effective_recursion_limit(recursion_limit or _RECURSION_LIMIT),
+            "recursion_limit": effective_recursion_limit(
+                recursion_limit or _RECURSION_LIMIT, agent
+            ),
             "callbacks": load_plugin_callbacks(role=_ROLE, backend=backend),
         }
     )

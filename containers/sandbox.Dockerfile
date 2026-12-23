@@ -125,6 +125,15 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,id=obscura-cargo-registr
     install -m 0755 /build/target/release/obscura /out/obscura; \
     /out/obscura --version
 
+FROM rust:1.100-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS sandbox-scanner-build
+WORKDIR /build/scanner
+COPY runtime/sandbox-scanner/Cargo.toml runtime/sandbox-scanner/Cargo.lock ./
+COPY runtime/sandbox-scanner/src/ ./src/
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked,id=sandbox-scanner-cargo-registry \
+    --mount=type=cache,target=/build/target,sharing=locked,id=sandbox-scanner-target \
+    CARGO_TARGET_DIR=/build/target cargo build --release --locked --bin decepticon-sandbox-scanner && \
+    install -Dm0755 /build/target/release/decepticon-sandbox-scanner /out/decepticon-sandbox-scanner
+
 FROM kalilinux/kali-rolling@sha256:ab7f9873e9d976d62f59e172350604dd980339f567bfb2eaa5c2bdfaa2dc42b7
 
 # Consolidated package install — one RUN layer to maximize cache hits
@@ -237,6 +246,10 @@ COPY --from=go-tools --chmod=0755 /out/gobuster /usr/local/bin/gobuster
 # Obscura browser provider (empty when INSTALL_OBSCURA=false).
 COPY --from=obscura-build /out/ /usr/local/bin/
 
+COPY --from=sandbox-scanner-build --chmod=0755 /out/decepticon-sandbox-scanner /usr/local/bin/decepticon-sandbox-scanner
+RUN test -x /usr/local/bin/decepticon-sandbox-scanner \
+    && /usr/local/bin/decepticon-sandbox-scanner --help >/dev/null
+
 # ── Tools NOT yet wired into apt-install ──
 # Deliberately deferred to follow-up PRs because they need either a
 # GitHub-release pull (no apt package) or a pip install:
@@ -280,29 +293,27 @@ RUN pip3 install --break-system-packages --no-cache-dir --ignore-installed \
     "deepagents>=0.5.0"
 
 # ── Open-web acquisition engine (insane-search port, ADR-0010) ───────
-# decepticon_sandbox/web runs HERE, inside the sandbox; its open-web
-# egress is scope-checked by the per-hop RoE gate. Python deps:
-#   * curl_cffi>=0.15 — TLS-impersonation fetch tier. 0.15 is REQUIRED by the
-#                    engine: it ships the current Chrome (146+) JA3/JA4
-#                    fingerprint, HTTP/3, and SSRF-safe redirect defaults; older
-#                    pins are fingerprinted as stale and blocked.
+# decepticon_sandbox/web runs here, inside the dedicated OpenShell web
+# sandbox when called by the agent tools. Its public-address policy enforces
+# network egress. Python deps:
+#   * curl_cffi==0.15.0 — verified TLS-impersonation fetch tier with
+#                    CurlOpt.RESOLVE and CurlOpt.PROXY for the public-web guard.
+#                    Redirects are checked by our transport, not by curl.
 #   * beautifulsoup4 — success-selector proof + DDG result parsing
+#   * publicsuffixlist — reject cookies scoped to public suffixes
 #   * pyyaml       — WAF profile loading
-#   * yt-dlp       — Phase 0 media route (YouTube/Vimeo/… --dump-json)
-#   * pydantic*    — decepticon-core dep so the per-hop RoE scope_check
-#                    (evaluate_target on <workspace>/plan/roe.json) is live.
+#   * yt-dlp       — standalone Phase 0 media route (disabled in public web)
 # --ignore-installed: the Kali rolling base began shipping apt-managed Python
 # packages (certifi, no RECORD file) — plain pip upgrade dies with
 # uninstall-no-record-file. Image builds install everything fresh anyway, so
 # ignoring the distro-installed copies is safe and keeps the layer
 # base-image-drift-proof (the v2.1.0 release build failed on this).
 RUN pip3 install --break-system-packages --no-cache-dir --ignore-installed \
-    "curl_cffi>=0.15.0" \
+    "curl_cffi==0.15.0" \
     "beautifulsoup4>=4.12.0" \
+    "publicsuffixlist==1.1.2.20261204" \
     "pyyaml>=6.0.0" \
     "yt-dlp>=2025.1.1" \
-    "pydantic>=2.0.0" \
-    "pydantic-settings>=2.0.0" \
     "typing-extensions>=4.0.0" \
     "playwright>=1.48.0"
 
@@ -378,11 +389,9 @@ ENV GHIDRA_INSTALL_DIR=/opt/ghidra \
     GHIDRA_MCP_URL=http://127.0.0.1:8089 \
     JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 
-# Sandbox runtime: decepticon_sandbox (kernel / server / web / browser) plus the
-# pure contract layer it uses for the per-hop RoE scope_check (decepticon_core,
-# pydantic + stdlib only). Agent-side code (backends, agents, middleware, tools)
-# stays in the langgraph image. The runtime never imports the management-side
-# ``decepticon`` package, so no framework boot runs here.
+# Sandbox runtime: decepticon_sandbox (kernel / server / web / browser).
+# Agent-side code (backends, agents, middleware, tools) stays in the langgraph
+# image. The runtime never imports the management-side ``decepticon`` package.
 #
 # It is installed root-owned under /usr/local/lib/decepticon-sandbox — inside the
 # read-only /usr baseline of an admitted OpenShell runtime — and registered on
@@ -390,7 +399,6 @@ ENV GHIDRA_INSTALL_DIR=/opt/ghidra \
 # resolves in every session (managed OpenShell sessions inherit no PYTHONPATH)
 # while workspace files cannot shadow it.
 COPY packages/decepticon/decepticon_sandbox /usr/local/lib/decepticon-sandbox/decepticon_sandbox
-COPY packages/decepticon-core/decepticon_core /usr/local/lib/decepticon-sandbox/decepticon_core
 RUN python3 -c "import pathlib, sysconfig; pathlib.Path(sysconfig.get_paths()['purelib'], 'decepticon-sandbox.pth').write_text('/usr/local/lib/decepticon-sandbox\n')" \
     && python3 -I -c "import decepticon_sandbox.server, decepticon_sandbox.web, decepticon_sandbox.browser"
 
@@ -405,10 +413,9 @@ RUN cd /usr/local/lib/decepticon-sandbox/decepticon_sandbox/web/templates \
 RUN mkdir -p /workspace \
     && chmod 1777 /workspace
 
-# Working directory for the agent's virtual filesystem.
-# Runs as root — security boundary is the container, not the user.
-# Root access is required for raw sockets (nmap SYN scans), packet capture,
-# and unrestricted filesystem access during red team operations.
+# Working directory for the agent's virtual filesystem. The legacy Compose
+# service uses the image's root default; the Rust OpenShell policy selects
+# UID:GID 1000:1000 for its workload.
 WORKDIR /workspace
 
 # Skills are NO LONGER baked into the sandbox image. They live in the
@@ -420,8 +427,6 @@ WORKDIR /workspace
 # execution environment, and avoiding the HTTP round-trip per skill
 # read saves agent-init latency.
 
-# Entrypoint: chmod 777 /workspace so host user can access files without sudo.
-# Security boundary is the container, not file permissions.
 COPY containers/sandbox-entrypoint.sh /entrypoint.sh
 # Strip any CR so the image builds correctly even from a Windows host
 # whose checkout introduced CRLF line endings.

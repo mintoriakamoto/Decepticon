@@ -1,5 +1,15 @@
-[![English](https://img.shields.io/badge/Language-English-blue?style=for-the-badge)](README.md)
-[![한국어](https://img.shields.io/badge/Language-한국어-red?style=for-the-badge)](README_KO.md)
+<a href="README.md">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Language-English-blue?style=for-the-badge&amp;labelColor=30363d"/>
+    <img src="https://img.shields.io/badge/Language-English-blue?style=for-the-badge" alt="English"/>
+  </picture>
+</a>
+<a href="README_KO.md">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Language-한국어-red?style=for-the-badge&amp;labelColor=30363d"/>
+    <img src="https://img.shields.io/badge/Language-한국어-red?style=for-the-badge" alt="한국어"/>
+  </picture>
+</a>
 
 <div align="center">
   <img src="assets/logo_banner.png" alt="Decepticon Logo">
@@ -7,61 +17,83 @@
 
 <h1 align="center">Decepticon — Autonomous Red Team Agent</h1>
 
+> **What you can install:** The [latest final OSS release](https://github.com/BitterSecurity/Decepticon/releases/latest) provides the terminal CLI and its Docker Compose stack. The Rust runtime is an opt-in source preview. The desktop app is not released, and there is no mobile app. Neither is part of the current OSS installer.
+
+## Decepticon Desktop — Early Access
+
+Coming soon to **macOS, Windows, and Linux**. Join the waitlist to be among the first notified when early access opens.
+
+**[Join the Desktop waitlist →](https://tally.so/r/6DxRLJ?utm_source=github)**
+
+---
+
 <p align="center"><i>"Another AI hacker? Let us guess — it runs nmap and writes a report."</i></p>
 
 <div align="center">
 
-<a href="https://trendshift.io/repositories/15987?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-15987" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/15987" alt="BitterSecurity%2FDecepticon | Trendshift" width="250" height="55"/></a>
-<a href="https://trendshift.io/repositories/15987?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-15987" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/15987/daily?language=Python" alt="BitterSecurity%2FDecepticon | Trendshift" width="250" height="55"/></a>
+<a href="https://trendshift.io/repositories/15987?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-15987" target="_blank" rel="noopener noreferrer">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/repositories/15987?theme=dark"/>
+    <img src="https://trendshift.io/api/badge/repositories/15987" alt="BitterSecurity/Decepticon | Trendshift repository" width="250" height="55"/>
+  </picture>
+</a>
+<a href="https://trendshift.io/repositories/15987?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-15987" target="_blank" rel="noopener noreferrer">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/15987/daily?language=Python&amp;theme=dark"/>
+    <img src="https://trendshift.io/api/badge/trendshift/repositories/15987/daily?language=Python" alt="BitterSecurity/Decepticon | Trendshift daily" width="250" height="55"/>
+  </picture>
+</a>
+<a href="https://trendshift.io/repositories/15987?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-15987" target="_blank" rel="noopener noreferrer">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/15987/weekly?language=Python&amp;theme=dark"/>
+    <img src="https://trendshift.io/api/badge/trendshift/repositories/15987/weekly?language=Python" alt="BitterSecurity%2FDecepticon | Trendshift" width="250" height="55"/>
+  </picture>
+</a>
 
 <br/>
 
 <a href="https://github.com/BitterSecurity/Decepticon/blob/main/LICENSE">
-  <img src="https://img.shields.io/github/license/BitterSecurity/Decepticon?style=for-the-badge&color=blue" alt="License: Apache 2.0">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/license/BitterSecurity/Decepticon?style=for-the-badge&amp;color=blue&amp;labelColor=30363d"/>
+    <img src="https://img.shields.io/github/license/BitterSecurity/Decepticon?style=for-the-badge&amp;color=blue" alt="License: Apache 2.0"/>
+  </picture>
 </a>
 <a href="https://github.com/BitterSecurity/Decepticon/stargazers">
-  <img src="https://img.shields.io/github/stars/BitterSecurity/Decepticon?style=for-the-badge&color=yellow" alt="Stargazers">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/stars/BitterSecurity/Decepticon?style=for-the-badge&amp;color=yellow&amp;labelColor=30363d"/>
+    <img src="https://img.shields.io/github/stars/BitterSecurity/Decepticon?style=for-the-badge&amp;color=yellow" alt="Stargazers"/>
+  </picture>
 </a>
 <a href="https://github.com/BitterSecurity/Decepticon/graphs/contributors">
-  <img src="https://img.shields.io/github/contributors/BitterSecurity/Decepticon?style=for-the-badge&color=orange" alt="Contributors">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/contributors/BitterSecurity/Decepticon?style=for-the-badge&amp;color=orange&amp;labelColor=30363d"/>
+    <img src="https://img.shields.io/github/contributors/BitterSecurity/Decepticon?style=for-the-badge&amp;color=orange" alt="Contributors"/>
+  </picture>
 </a>
 
 <br/>
 
 <a href="https://discord.gg/TZUYsZgrRG">
-  <img src="https://img.shields.io/badge/Discord-Join%20Us-7289DA?logo=discord&logoColor=white&style=for-the-badge" alt="Join us on Discord">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Discord-Join%20Us-7289DA?logo=discord&amp;logoColor=white&amp;style=for-the-badge&amp;labelColor=30363d"/>
+    <img src="https://img.shields.io/badge/Discord-Join%20Us-7289DA?logo=discord&amp;logoColor=white&amp;style=for-the-badge" alt="Join us on Discord"/>
+  </picture>
 </a>
 <a href="https://decepticon.red">
-  <img src="https://img.shields.io/badge/Website-decepticon.red-brightgreen?logo=vercel&logoColor=white&style=for-the-badge" alt="Website">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Website-decepticon.red-brightgreen?logo=vercel&amp;logoColor=white&amp;style=for-the-badge&amp;labelColor=30363d"/>
+    <img src="https://img.shields.io/badge/Website-decepticon.red-brightgreen?logo=vercel&amp;logoColor=white&amp;style=for-the-badge" alt="Website"/>
+  </picture>
 </a>
 <a href="https://docs.decepticon.red">
-  <img src="https://img.shields.io/badge/Docs-docs.decepticon.red-8B5CF6?logo=bookstack&logoColor=white&style=for-the-badge" alt="Documentation">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Docs-docs.decepticon.red-8B5CF6?logo=bookstack&amp;logoColor=white&amp;style=for-the-badge&amp;labelColor=30363d"/>
+    <img src="https://img.shields.io/badge/Docs-docs.decepticon.red-8B5CF6?logo=bookstack&amp;logoColor=white&amp;style=for-the-badge" alt="Documentation"/>
+  </picture>
 </a>
-<a href="https://app.decepticon.red">
-  <img src="https://img.shields.io/badge/Live%20App-app.decepticon.red-FF2D55?logo=rocket&logoColor=white&style=for-the-badge" alt="Live hosted app">
-</a>
-
 </div>
 
 <br/>
-
-<div align="center">
-  <p><strong>Commercial product demo</strong></p>
-  <video src="https://github.com/user-attachments/assets/7a9b233c-fd72-4633-a408-03953c345a15" width="800" controls></video>
-</div>
-
-
-<div align="center">
-
-### ☁️ Don't want to self-host? **Decepticon is live in the cloud.**
-
-Skip the Docker setup — run autonomous red-team engagements right from your browser.
-
-<a href="https://app.decepticon.red">
-  <img src="https://img.shields.io/badge/Launch%20the%20Live%20App-app.decepticon.red-FF2D55?logo=rocket&logoColor=white&style=for-the-badge" alt="Launch the live app at app.decepticon.red">
-</a>
-
-</div>
 
 <div align="center">
   <p><strong>Open-source CLI demo</strong></p>
@@ -70,23 +102,76 @@ Skip the Docker setup — run autonomous red-team engagements right from your br
 
 ---
 
+## Roadmap
+
+Product priority, in order. A later item does not ship ahead of an earlier one. Status is the public source state, not a release date.
+
+1. **Port Decepticon to Rust.** In progress. The installable release is still the Python CLI and Compose stack. The Rust runtime is an opt-in source preview.
+2. **Migrate the agent runtime to Quantum Agent.** The same cutover as the Rust port, not a second rewrite. Tracked as the [v3.0.0 parity gate](https://github.com/BitterSecurity/Decepticon/issues/1254). Default Compose still uses Python LangGraph. The [public scoreboard](docs/v3-parity.md) stays open until every gate is met.
+3. **Release the desktop app.** The Tauri work shell in `clients/desktop` attaches to the Rust `work_server`. It is not in the installer. The current OSS runtime does not yet answer intake turns or authorize a run from that shell.
+4. **Release the mobile app.** Not started in the public tree. There is no `clients/mobile` directory and no mobile repository.
+5. **Integrate Decepticon and AutoBot.** A non-human, AI-native security system. The mechanism is continuous offensive and defensive interaction, not a one-shot report. [AutoBot](https://github.com/BitterSecurity/AutoBot) is a separate pre-release project. The Rust Quantum server does not yet register `autobot` ([#1301](https://github.com/BitterSecurity/Decepticon/issues/1301)).
+
+The interactive preview below is a site preview. It is not the OSS installer, and it is not a release ahead of the desktop app.
+
+**[Open the site preview](https://decepticon.red/#workspace-preview)**
+
+### Site preview
+
+<div align="center">
+  <video src="https://github.com/user-attachments/assets/f50fdac0-9b8e-41ba-ad38-93bcb51ad1d0" width="800" controls></video>
+</div>
+
+![Decepticon workspace replay](assets/web-preview/01-workspace.png)
+
+![Operation plan in the sample workspace](assets/web-preview/02-operation-plan.png)
+
+![Saved browser view in the sample workspace](assets/web-preview/03-browser-view.png)
+
+---
+
 ## Install
+
+These commands install the current OSS release. The launcher starts the
+services on your machine with Docker Compose and opens the terminal CLI.
 
 **Prerequisites**: [Docker](https://docs.docker.com/get-docker/) and Docker Compose v2.
 Supported on macOS (Apple Silicon + Intel), Linux (amd64 + arm64), and Windows (amd64 + arm64) — native via PowerShell or via WSL2 (Ubuntu / Kali).
 
 **macOS / Linux / WSL2**
+
+Download and read the installer, then run the reviewed file:
+
 ```bash
-curl -fsSL https://decepticon.red/install | bash
+curl -fsSL https://decepticon.red/install -o /tmp/decepticon-install.sh
+less /tmp/decepticon-install.sh
+bash /tmp/decepticon-install.sh
 decepticon onboard   # Interactive setup wizard (provider, API key, model profile)
 decepticon           # Start the core stack and drop into the terminal CLI
 ```
 
-The default start brings up the core management plane (LiteLLM, PostgreSQL, Neo4j, Skillogy, LangGraph, sandbox) and launches the terminal CLI. Specialist workloads (BloodHound CE, Sliver C2, REA/Ghidra, …) come up on demand — the orchestrator spawns them via `ops_start("ad")` etc. The terminal CLI is the OSS operator interface; the hosted web console is part of [Decepticon Cloud](https://decepticon.red).
+The shortcut `curl -fsSL https://decepticon.red/install | bash` runs the remote script without a review step. Use it only after you trust that endpoint.
+
+The default start brings up the local core services (LiteLLM, PostgreSQL,
+Neo4j, Skillogy, LangGraph, and sandbox) and launches the terminal CLI.
+Specialist workloads (BloodHound CE, Sliver C2, REA/Ghidra) start on demand.
 
 **Windows (PowerShell, native)**
+
+Download and inspect the installer before running it:
+
 ```powershell
-irm https://decepticon.red/install.ps1 | iex
+$installer = Join-Path $env:TEMP 'decepticon-install.ps1'
+Invoke-WebRequest https://decepticon.red/install.ps1 -OutFile $installer
+$installerSource = Get-Content -Raw -Encoding UTF8 -LiteralPath $installer
+$installerSource
+```
+
+After reviewing the displayed script, keep the same PowerShell session open and
+run that same reviewed script text, then start Decepticon:
+
+```powershell
+& ([scriptblock]::Create($installerSource))
 decepticon onboard
 decepticon
 ```
@@ -150,18 +235,13 @@ pip install "decepticon[neo4j]"     # + the knowledge-graph attack-chain tools
 
 ---
 
-## 💖 Support Decepticon
-
-[![Sponsor](https://img.shields.io/badge/Sponsor-Decepticon-red?style=for-the-badge&logo=github)](https://github.com/sponsors/PurpleCHOIms)
-
-We're building Decepticon toward an **Offensive Vaccine** for the AI-driven threat landscape. If you believe in autonomous red teaming as a path to stronger defense, consider supporting the project.
-
----
-
 ## Benchmark
 
 <div align="center">
-  <img src="assets/benchmark/decepticon_donut.png" alt="Decepticon — XBOW pass rate 102/104 (98.08%)" width="560">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="benchmark/visualization/score-dark.svg?v=contrast-2"/>
+    <img src="benchmark/visualization/score-light.svg?v=contrast-2" alt="XBOW validation benchmark: 102 of 104 passed (98.08%). L1: 45 of 45 (100%); L2: 50 of 51 (98.0%); L3: 7 of 8 (87.5%)." width="750"/>
+  </picture>
 </div>
 
 | Benchmark | Difficulty | Pass Rate |
@@ -196,7 +276,7 @@ Every Red engagement starts with an operator-approved target and RoE. Optional P
 
 **Hardened sandbox isolation.** All commands run inside a Kali Linux sandbox on a dedicated operational network (`sandbox-net`), separate from the management plane (`decepticon-net`). LangGraph drives the sandbox via the Docker socket. → **[Architecture](docs/architecture.md)**
 
-**Offense serves defense.** The planned [Offensive Vaccine](docs/offensive-vaccine.md) loop will turn findings into defense improvements through an attack → defend → verify cycle.
+**Offense serves defense.** The planned [Offensive Vaccine](docs/offensive-vaccine.md) loop turns findings into defense improvements through an attack → defend → verify cycle. The Decepticon and AutoBot system that closes that loop is priority 5, after the Rust port, the Quantum Agent runtime, the desktop app, and the mobile app.
 
 ---
 
@@ -265,6 +345,10 @@ Configure via `decepticon onboard`. → **[Full model reference & fallback examp
 ---
 
 ## Contributing
+
+First PR? [Request a vouch](https://github.com/BitterSecurity/Decepticon/discussions/new?category=vouch-request)
+in your own words before investing time. [Wait for approval](CONTRIBUTING.md#first-time-contributors)
+before opening a PR, including a draft.
 
 ```bash
 git clone https://github.com/BitterSecurity/Decepticon.git

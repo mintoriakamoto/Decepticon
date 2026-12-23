@@ -34,7 +34,6 @@ type Compose struct {
 // runtime is reachable so existing tests and dev workflows that don't
 // have Podman installed keep working unchanged.
 func New() *Compose {
-	home := config.DecepticonHome()
 	rt, err := runtime.Detect()
 	if err != nil {
 		// No runtime available right now — fall back to assuming
@@ -43,6 +42,13 @@ func New() *Compose {
 		// System Check surfaces it well before reaching here.
 		rt = runtime.Runtime{Name: "docker", Bin: "docker", ComposeArgs: []string{"compose"}}
 	}
+	return NewWithRuntime(rt)
+}
+
+// NewWithRuntime keeps the runtime selected by startup preflight for every
+// subsequent Compose operation, including the Quantum Rust service profile.
+func NewWithRuntime(rt runtime.Runtime) *Compose {
+	home := config.DecepticonHome()
 	return &Compose{
 		Home:        home,
 		ComposeFile: filepath.Join(home, "docker-compose.yml"),
@@ -114,6 +120,13 @@ func (c *Compose) baseArgs() []string {
 	// use by another project" conflict on the next ops_start.
 	args = append(args, "-p", infracontrol.ComposeProjectName())
 	args = append(args, "-f", c.ComposeFile, "--env-file", c.EnvFile)
+	// Documented user override ($DECEPTICON_HOME/docker-compose.override.yml).
+	// Explicit `-f` disables Compose auto-discovery, so list it here or
+	// it is silently ignored. It merges over the base file; launcher
+	// overlays below stay last so launcher scalar/map invariants keep precedence.
+	if override, ok := infracontrol.UserComposeOverrideFile(c.ComposeFile); ok {
+		args = append(args, "-f", override)
+	}
 	if c.OverlayFile != "" {
 		args = append(args, "-f", c.OverlayFile)
 	}
@@ -172,13 +185,16 @@ func (c *Compose) readVersion() string {
 // higher precedence than --env-file, so this overrides any stale value the
 // user may have written into .env and avoids the silent `:latest` drift
 // that occurs when the variable is unset.
-func (c *Compose) composeEnv() []string {
+func (c *Compose) composeEnv() ([]string, error) {
 	// Single source of truth for compose interpolation env (STACK_NAME +
 	// COMPOSE_PROJECT). The daemon's DockerComposeBackend reads from the
 	// same helper so the two never write DIFFERENT container_name
 	// values into the SAME compose project. See
 	// infracontrol.ComposeCommandEnv() for the rationale.
-	env := infracontrol.ComposeCommandEnv()
+	env, err := infracontrol.ComposeCommandEnv()
+	if err != nil {
+		return nil, err
+	}
 	if v := c.readVersion(); v != "" {
 		env = append(env, "DECEPTICON_VERSION="+imageTag(v))
 	}
@@ -186,7 +202,7 @@ func (c *Compose) composeEnv() []string {
 	// containers (testcontainers, kubectl-with-docker-shim) find the
 	// Podman socket. No-op for Docker.
 	env = c.Runtime.Apply(env)
-	return append(env, c.ExtraEnv...)
+	return append(env, c.ExtraEnv...), nil
 }
 
 // run executes a compose command via the detected runtime.
@@ -200,7 +216,11 @@ func (c *Compose) run(args []string, interactive bool) error {
 func (c *Compose) runWithStderr(args []string, interactive bool, stderr io.Writer) error {
 	cmdArgs := append(c.baseArgs(), args...)
 	cmd := exec.Command(c.Runtime.Bin, cmdArgs...)
-	cmd.Env = c.composeEnv()
+	var err error
+	cmd.Env, err = c.composeEnv()
+	if err != nil {
+		return err
+	}
 	if interactive {
 		cmd.Stdin = os.Stdin
 		cmd.Stdout = os.Stdout
@@ -274,7 +294,10 @@ func (c *Compose) Pull(version string) error {
 	// Base off composeEnv so the stack-name + runtime injections apply
 	// here too; an explicit version arg overrides the .version-derived
 	// DECEPTICON_VERSION (later entries win in the child process env).
-	env := c.composeEnv()
+	env, err := c.composeEnv()
+	if err != nil {
+		return err
+	}
 	if version != "" {
 		env = append(env, "DECEPTICON_VERSION="+imageTag(version))
 	}
@@ -338,7 +361,11 @@ func (c *Compose) RunInteractive(profiles []string, service string, env map[stri
 	cmdArgs = append(cmdArgs, command...)
 
 	cmd := exec.Command(c.Runtime.Bin, cmdArgs...)
-	cmd.Env = c.composeEnv()
+	var err error
+	cmd.Env, err = c.composeEnv()
+	if err != nil {
+		return err
+	}
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -354,7 +381,7 @@ func (c *Compose) RunInteractive(profiles []string, service string, env map[stri
 // versions.
 func (c *Compose) CleanScratch() {
 	cmd := exec.Command(
-		c.Runtime.Bin,
+		c.Runtime.ContainerBin(),
 		"exec",
 		ContainerName("sandbox"),
 		"rm",
@@ -362,7 +389,11 @@ func (c *Compose) CleanScratch() {
 		"/workspace/.scratch",
 		"/workspace/.sessions",
 	)
-	cmd.Env = c.composeEnv()
+	env, err := c.composeEnv()
+	if err != nil {
+		return
+	}
+	cmd.Env = env
 	cmd.Stdout = nil
 	cmd.Stderr = nil
 	_ = cmd.Run()
@@ -379,16 +410,20 @@ func (c *Compose) RemoveOrphanedCLI() {
 	if stack != "" {
 		prefix = "decepticon-" + stack
 	}
-	ps := exec.Command(c.Runtime.Bin, "ps", "-aq", "--filter", fmt.Sprintf("name=^%s-cli", prefix))
-	ps.Env = c.composeEnv()
+	ps := exec.Command(c.Runtime.ContainerBin(), "ps", "-aq", "--filter", fmt.Sprintf("name=^%s-cli", prefix))
+	env, err := c.composeEnv()
+	if err != nil {
+		return
+	}
+	ps.Env = env
 	out, err := ps.Output()
 	if err != nil || len(out) == 0 {
 		return
 	}
 	ids := strings.Fields(strings.TrimSpace(string(out)))
 	for _, id := range ids {
-		rm := exec.Command(c.Runtime.Bin, "rm", "-f", id)
-		rm.Env = c.composeEnv()
+		rm := exec.Command(c.Runtime.ContainerBin(), "rm", "-f", id)
+		rm.Env = env
 		_ = rm.Run()
 	}
 }
@@ -402,7 +437,11 @@ func (c *Compose) ExecCapture(ctx context.Context, service string, command ...st
 	cmdArgs := append(c.baseArgs(), "exec", "-T", service)
 	cmdArgs = append(cmdArgs, command...)
 	cmd := exec.CommandContext(ctx, c.Runtime.Bin, cmdArgs...)
-	cmd.Env = c.composeEnv()
+	var err error
+	cmd.Env, err = c.composeEnv()
+	if err != nil {
+		return nil, err
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		return out, fmt.Errorf("%s compose exec %s: %w", c.Runtime.Name, service, err)

@@ -46,15 +46,13 @@ import ipaddress
 import json
 import logging
 import os
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from decepticon.middleware.egress import osint_egress_hosts
 from decepticon_core.types.roe import (
     MachineEnforcement,
     ScopeRule,
-    evaluate_target,
     matches_domain_glob,
     network_scope_pattern,
 )
@@ -327,6 +325,11 @@ def compile_openshell_policy(rules: MachineEnforcement) -> CompiledRoePolicy:
     ``errors`` as fail-closed and never install the policy.
     """
     errors: list[str] = []
+    if not rules.configured:
+        errors.append(
+            "machine RoE is not configured: a compiled kernel policy requires "
+            "a materialized plan/roe.json machine_enforcement block"
+        )
     if not rules.in_scope:
         errors.append(
             "in_scope is empty: a compiled kernel policy would deny all network "
@@ -357,24 +360,7 @@ def compile_openshell_policy(rules: MachineEnforcement) -> CompiledRoePolicy:
             # failed: Permission denied" with them absent).
             "read_write": ["/dev/ptmx", "/dev/tty", "/dev/pts"],
         },
-        "network_policies": {
-            "roe_in_scope": rule,
-            "osint_allowance": {
-                "name": "osint-allowance",
-                "endpoints": [
-                    {
-                        "host": host,
-                        "ports": list(roe_ports()),
-                        "protocol": "rest",
-                        "enforcement": "enforce",
-                        "access": "full",
-                    }
-                    for host in sorted(osint_egress_hosts())
-                    if evaluate_target(host, replace(rules, in_scope=())).allow
-                ],
-                **({"binaries": binaries} if binaries else {}),
-            },
-        },
+        "network_policies": {"roe_in_scope": rule},
     }
     canonical = json.dumps(policy, sort_keys=True, separators=(",", ":")).encode()
     digest = hashlib.sha256(canonical).hexdigest()

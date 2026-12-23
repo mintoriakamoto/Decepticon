@@ -119,6 +119,14 @@ def _client():
 
     endpoint = os.environ.get("DECEPTICON_OPENSHELL_ENDPOINT", "").strip()
     if endpoint:
+        # A gateway configured with user auth (e.g. an OIDC provider)
+        # can be reached by issuing a token to the launcher/client via
+        # DECEPTICON_OPENSHELL_BEARER_TOKEN. Unset (the loopback local
+        # stack) keeps the tokenless client the unauthenticated opt-in
+        # admits.
+        token = os.environ.get("DECEPTICON_OPENSHELL_BEARER_TOKEN", "").strip()
+        if token:
+            return SandboxClient(endpoint, timeout=30.0, bearer_token=token)
         return SandboxClient(endpoint, timeout=30.0)
     return SandboxClient.from_active_cluster(timeout=30.0)
 
@@ -161,6 +169,11 @@ def _apply_enum_symbols(node: Any) -> Any:
             "full": "NETWORK_ACCESS_PRESET_FULL",
             "read-write": "NETWORK_ACCESS_PRESET_READ_WRITE",
             "read-only": "NETWORK_ACCESS_PRESET_READ_ONLY",
+        },
+        "tls": {
+            "skip": "NETWORK_TLS_MODE_SKIP",
+            "terminate": "NETWORK_TLS_MODE_TERMINATE",
+            "passthrough": "NETWORK_TLS_MODE_PASSTHROUGH",
         },
     }
     if isinstance(node, dict):

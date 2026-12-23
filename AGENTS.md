@@ -6,20 +6,27 @@ limitations. Inspect exact-head hosted checks when available; claim CI success
 only when it actually ran. Open qualified PRs ready for review and preserve
 repository protections.
 
-Before opening or updating any PR, including documentation or maintenance changes,
-update the single root `CHAGELOG.md` and link it from the PR description. Preserve
-the full existing history and release automation; do not create another changelog.
-Record user-visible changes, fixes and
-compatibility/upgrade notes with PR links under Unreleased; distinguish proposed,
-merged and released changes. On release, move entries into a dated section using
-the actual version or immutable release identifier. Do not invent dates, bump
-unrelated versions or edit another dirty worktree. SaaS releases and OSS package
-versions are independent.
+Do not hand-edit `CHAGELOG.md` in feature, fix, documentation or maintenance
+PRs. Run `python3 scripts/changelog/sync.py` in a dedicated changelog sync or
+release worktree to generate Unreleased entries from merged PR metadata. The
+sync PR follows ordinary review and branch protections. Preserve the single
+root history; do not create `Chagelog.md` or `CHANGELOG.md`. On release, move
+entries into a dated section using the actual version or immutable release
+identifier. Do not invent dates, bump unrelated versions or edit another dirty
+worktree. SaaS releases and OSS package versions are independent.
 
 For each task, fetch and confirm the latest remote main, then create a separate
 task branch/worktree from it. Preserve other dirty worktrees. After confirming
 the task PR merged, remove its worktree only after checking for uncommitted,
 unpushed or active/shared work.
+
+For local Rust runtime compilation, use `scripts/dev-rust.sh` from the task
+worktree. It shares one Cargo target under the Git common directory across
+worktrees, defaults to incremental compilation off and two jobs, and uses the
+local build-slot coordinator when installed. Keep full release verification;
+the shared target is a development cache, not a release artifact. See
+[Rust development builds](docs/development/rust-builds.md). Do not delete
+existing Cargo caches or another task's artifacts to free space.
 
 # Extension architecture
 
@@ -47,20 +54,15 @@ Use Axum when adding or porting Rust HTTP server code.
 |---|---|
 | CI aggregation accepts only success or intentional skipped results; incomplete, unknown and missing results fail. | Actual workflow Bash exercised by tests/ci/test_ci_aggregate.py, including the historical abandoned-run reproduction. |
 
-<!-- entire-agent:begin -->
-Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance.
-@.entire/agent-guide.md
-<!-- entire-agent:end -->
-
 # Entire development and privacy
 
-Use the official Entire skills and generated agent guide. See
+Use the official Entire skills when Entire is enabled locally. See
 [setup and qualification](docs/operations/entire-native-development-20261115.md).
-Keep GitHub-backed mirrors and both review gates; do not detach or bypass gates.
-Keep Brain local-only with ENTIRE_BRAIN_NO_EGRESS=1. Before opening or updating
-a PR, update the single root CHAGELOG.md and link it from the PR description.
-Keep checkpoint uploads disabled for public source; do not attach sessions
-containing private work.
+If using Entire, preserve its configured mirror and Trail review gate; do not
+detach or bypass them. Every PR still follows the repository's GitHub review
+protections. Keep Brain local-only with `ENTIRE_BRAIN_NO_EGRESS=1` in the
+operator's environment. Keep checkpoint uploads
+disabled for public source; do not attach sessions containing private work.
 
 # Model credential binding
 

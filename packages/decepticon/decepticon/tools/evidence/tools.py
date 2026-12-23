@@ -22,6 +22,14 @@ from decepticon.tools.evidence.asciicast import (
     export_asciicast,
     list_recordings,
 )
+from decepticon.tools.evidence.exchange import (
+    attach_finding_evidence,
+    capture_http_exchange,
+    get_http_exchange,
+    list_http_exchanges,
+    verify_finding_evidence,
+)
+from decepticon_core.utils.engagement_workspace import current_run_workspace
 
 _MANIFEST_NAME = "chain-of-custody.jsonl"
 _SEAL_FIELDS = ("path", "sha256", "size", "sealed_at")
@@ -32,7 +40,7 @@ def _json(data: Any) -> str:
 
 
 def _workspace() -> Path:
-    return Path(os.environ.get("DECEPTICON_ENGAGEMENT_WORKSPACE") or "/workspace")
+    return current_run_workspace()
 
 
 def _evidence_dir() -> Path:
@@ -253,4 +261,9 @@ EVIDENCE_TOOLS = [
     list_session_recordings,
     seal_evidence,
     verify_evidence,
+    capture_http_exchange,
+    list_http_exchanges,
+    get_http_exchange,
+    attach_finding_evidence,
+    verify_finding_evidence,
 ]

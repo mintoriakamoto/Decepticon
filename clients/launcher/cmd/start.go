@@ -20,24 +20,53 @@ import (
 	"github.com/BitterSecurity/Decepticon/clients/launcher/cmd/infracontrol"
 	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/compose"
 	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/config"
-	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/inventory"
 	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/engagement"
 	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/health"
 	opsinternal "github.com/BitterSecurity/Decepticon/clients/launcher/internal/infracontrol"
+	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/inventory"
 	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/migrate"
 	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/openshell"
 	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/platform"
+	containerruntime "github.com/BitterSecurity/Decepticon/clients/launcher/internal/runtime"
 	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/starprompt"
 	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/ui"
 	"github.com/BitterSecurity/Decepticon/clients/launcher/internal/updater"
 	"github.com/spf13/cobra"
 )
 
-func nullDevice() string {
-	if runtime.GOOS == "windows" {
-		return "NUL"
+const emptyCredentialFileName = ".empty-credential"
+
+// credentialMountFallback returns a bind-mount source for an optional host
+// credential file that is absent. POSIX can bind /dev/null directly. Windows'
+// NUL device is not a path, so Compose parses it as a named volume and rejects
+// the project; a zero-byte file under DECEPTICON_HOME stays a valid bind.
+func credentialMountFallback(home string) (string, error) {
+	return credentialMountFallbackFor(runtime.GOOS, home)
+}
+
+func credentialMountFallbackFor(goos, home string) (string, error) {
+	if goos != "windows" {
+		return "/dev/null", nil
 	}
-	return "/dev/null"
+	path := filepath.Join(home, emptyCredentialFileName)
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err == nil {
+		if err := file.Close(); err != nil {
+			return "", fmt.Errorf("close empty credential mount: %w", err)
+		}
+		return path, nil
+	}
+	if !os.IsExist(err) {
+		return "", fmt.Errorf("prepare empty credential mount: %w", err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", fmt.Errorf("inspect empty credential mount: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() != 0 {
+		return "", fmt.Errorf("empty credential mount %q is not a zero-byte regular file", path)
+	}
+	return path, nil
 }
 
 // Indirected so tests can swap WSL detection without touching the
@@ -216,16 +245,18 @@ func runStartMode(cmd *cobra.Command, args []string, existingEngagement string, 
 		os.Unsetenv("DECEPTICON_DESKTOP_API_KEY")
 	}
 
-	ui.Info("[2/5] Check · verifying Docker and Compose")
-	// Verify Docker is available
-	if _, err := exec.LookPath("docker"); err != nil {
-		return fmt.Errorf("Docker is not installed or not in PATH. Install from https://docs.docker.com/get-docker/")
+	ui.Info("[2/5] Check · verifying container runtime and Compose")
+	selectedRuntime, err := containerruntime.Detect()
+	if err != nil {
+		return fmt.Errorf("container runtime unavailable: %w", err)
 	}
-	// Verify Docker Compose V2
-	if err := checkComposeVersion(cmd.Context(), func(ctx context.Context) ([]byte, error) {
-		return exec.CommandContext(ctx, "docker", "compose", "version").CombinedOutput()
+	composeCommand := append(append([]string{}, selectedRuntime.ComposeArgs...), "version")
+	if err := checkComposeVersion(cmd.Context(), selectedRuntime.Name, func(ctx context.Context) ([]byte, error) {
+		probe := exec.CommandContext(ctx, selectedRuntime.Bin, composeCommand...)
+		probe.Env = selectedRuntime.Apply(os.Environ())
+		return probe.CombinedOutput()
 	}); errors.Is(err, errComposeProbeTimeout) {
-		ui.Info("Docker Compose version discovery is slow; checking the actual startup command.")
+		ui.Info("Compose version discovery is slow; checking the actual startup command.")
 	} else if err != nil {
 		return err
 	}
@@ -238,24 +269,16 @@ func runStartMode(cmd *cobra.Command, args []string, existingEngagement string, 
 		probeOllamaIfSelected(env)
 	}
 
-	// 2.3. Ensure config files exist (docker-compose.yml, litellm.yaml, workspace)
+	// Release launches recover missing files from the exact installed tag.
 	home := config.DecepticonHome()
-	composePath := filepath.Join(home, "docker-compose.yml")
-	if _, err := os.Stat(composePath); os.IsNotExist(err) {
-		// Use installed version tag; fall back to branch for dev builds
-		ref := "v" + version
-		if version == "dev" || version == "" {
-			ref = config.Get(env, "DECEPTICON_BRANCH", "main")
+	if version == "dev" || version == "" {
+		if _, err := os.Stat(filepath.Join(home, "docker-compose.yml")); os.IsNotExist(err) {
+			if err := updater.SyncConfigFiles(config.Get(env, "DECEPTICON_BRANCH", "main"), nil); err != nil {
+				return fmt.Errorf("sync development config: %w", err)
+			}
 		}
-		ui.Info("Downloading configuration files...")
-		// release == nil here: this branch only triggers when compose
-		// files are missing on launch (e.g. user wiped ~/.decepticon), so
-		// we lack the prefetched Release object that ApplyUpdate carries.
-		// SyncConfigFiles falls back to unverified download with a
-		// warning — the install.sh path is the verified-by-default entry.
-		if err := updater.SyncConfigFiles(ref, nil); err != nil {
-			return fmt.Errorf("sync config: %w", err)
-		}
+	} else if err := updater.RecoverReleaseConfig(cmd.Context(), version); err != nil {
+		return fmt.Errorf("restore release config: %w", err)
 	}
 
 	// Ensure workspace directory exists
@@ -277,13 +300,48 @@ func runStartMode(cmd *cobra.Command, args []string, existingEngagement string, 
 			}
 		}
 	}
+	// BHCE secrets must be filled BEFORE legacy migration: migration brings
+	// the databases up via Compose, and Compose interpolates the whole
+	// model — the now-required BHCE variables would abort it on installs
+	// that predate BHCE keys in .env.
+	if err := ensureBHCECredentials(env); err != nil {
+		return fmt.Errorf("ensure BHCE credentials: %w", err)
+	}
 	if err := migrateLegacyCredentials(env); err != nil {
 		return fmt.Errorf("upgrade legacy credentials: %w", err)
+	}
+	// The gateway is loopback/bridge-only and this stack ships no OIDC
+	// provider for the tokenless SDK client, so persist the loopback
+	// opt-in on first start (respecting an explicit operator value) or
+	// the default `openshell` provider can never admit out of the box.
+	if err := ensureOpenShellLoopbackOptIn(env); err != nil {
+		return fmt.Errorf("ensure OpenShell admission opt-in: %w", err)
 	}
 
 	// 2.6. Set CLAUDE_CREDENTIALS_VOLUME for conditional mount in docker-compose.
 	// When the credentials file exists, mount it into litellm. Otherwise mount
-	// /dev/null (NUL on Windows) so docker doesn't create it as a directory.
+	// a null source so docker doesn't create it as a directory.
+	credentialFallback, err := credentialMountFallback(home)
+	if err != nil {
+		return err
+	}
+	litellmUser := os.Getenv("DECEPTICON_LITELLM_USER")
+	if litellmUser == "" {
+		litellmUser = config.Get(env, "DECEPTICON_LITELLM_USER", "")
+	}
+	litellmUser, err = opsinternal.LiteLLMRuntimeUserFor(runtime.GOOS, os.Getuid(), os.Getgid(), litellmUser)
+	if err != nil {
+		return err
+	}
+	if config.Get(env, "DECEPTICON_LITELLM_USER", "") != litellmUser {
+		if err := config.SetEnvKey(config.EnvPath(), "DECEPTICON_LITELLM_USER", litellmUser); err != nil {
+			return fmt.Errorf("persist LiteLLM runtime user: %w", err)
+		}
+		env["DECEPTICON_LITELLM_USER"] = litellmUser
+	}
+	if err := os.Setenv("DECEPTICON_LITELLM_USER", litellmUser); err != nil {
+		return err
+	}
 	userHome, homeErr := os.UserHomeDir()
 	if homeErr != nil {
 		// A failed home-dir resolution must not fall through to a relative
@@ -291,24 +349,24 @@ func runStartMode(cmd *cobra.Command, args []string, existingEngagement string, 
 		// mis-mount. Skip the optional host credential mounts; onboarding can
 		// supply them later.
 		ui.Warning("Could not resolve home directory; skipping host credential mounts: " + homeErr.Error())
-		_ = os.Setenv("CLAUDE_CREDENTIALS_VOLUME", nullDevice())
-		_ = os.Setenv("CODEX_AUTH_VOLUME", nullDevice())
+		_ = os.Setenv("CLAUDE_CREDENTIALS_VOLUME", credentialFallback)
+		_ = os.Setenv("CODEX_AUTH_VOLUME", credentialFallback)
 	} else {
 		credsPath := filepath.Join(userHome, ".claude", ".credentials.json")
 		if _, statErr := os.Stat(credsPath); statErr == nil && (desktopRuntime == nil || desktopRuntime.provider == "claude_code") {
 			_ = os.Setenv("CLAUDE_CREDENTIALS_VOLUME", credsPath)
 		} else {
-			_ = os.Setenv("CLAUDE_CREDENTIALS_VOLUME", nullDevice())
+			_ = os.Setenv("CLAUDE_CREDENTIALS_VOLUME", credentialFallback)
 		}
 
-		// Same pattern for the Codex CLI credential store at ~/.codex/auth.json.
-		// The new auth/ ChatGPT handler reads (and writes) this file directly so
-		// a host-side `codex login` flows into the container without a rebuild.
+		// The Codex handler reads the selected host CLI file at mount creation.
+		// A single-file bind mount cannot atomically persist container refreshes,
+		// and an atomic host replacement leaves the mount pinned to the old file.
 		codexAuthPath := filepath.Join(userHome, ".codex", "auth.json")
 		if _, statErr := os.Stat(codexAuthPath); statErr == nil && (desktopRuntime == nil || desktopRuntime.provider == "chatgpt") {
 			_ = os.Setenv("CODEX_AUTH_VOLUME", codexAuthPath)
 		} else {
-			_ = os.Setenv("CODEX_AUTH_VOLUME", nullDevice())
+			_ = os.Setenv("CODEX_AUTH_VOLUME", credentialFallback)
 		}
 	}
 
@@ -316,7 +374,7 @@ func runStartMode(cmd *cobra.Command, args []string, existingEngagement string, 
 	// A native-selected profile overrides home discovery, including Windows
 	// account files explicitly translated for a WSL launcher. Other accounts
 	// stay unmounted. Ordinary CLI startup keeps its existing discovery.
-	applyDesktopAccountFile(desktopRuntime)
+	applyDesktopAccountFile(desktopRuntime, credentialFallback)
 
 	// 2.6. One-time GitHub star ask. Idempotent across launches — the
 	// ack file at $DECEPTICON_HOME/.starred suppresses the prompt
@@ -353,13 +411,11 @@ func runStartMode(cmd *cobra.Command, args []string, existingEngagement string, 
 	if err := os.Setenv("DECEPTICON_ENGAGEMENT_WORKSPACE", choice.WorkspacePath); err != nil {
 		return fmt.Errorf("set engagement workspace env: %w", err)
 	}
-	// Bind the service namespace independently of the host workspace view.
-	runtimeEngagement := ""
-	if desktopRuntime == nil {
-		runtimeEngagement = choice.Engagement
-	}
-	if err := os.Setenv("DECEPTICON_RUNTIME_ENGAGEMENT", runtimeEngagement); err != nil {
-		return fmt.Errorf("set runtime engagement: %w", err)
+	// Declare which engagement is bound to /workspace. Every surface (start,
+	// attach, serve, Desktop) declares it the same way, so nothing downstream
+	// branches on the surface.
+	if err := bindRuntimeEngagement(choice.Engagement); err != nil {
+		return err
 	}
 	if err := opsinternal.RecordEngagementWorkspace(choice.Engagement, choice.WorkspacePath); err != nil {
 		return fmt.Errorf("record engagement workspace for opscontrol: %w", err)
@@ -395,7 +451,7 @@ func runStartMode(cmd *cobra.Command, args []string, existingEngagement string, 
 	}
 
 	// 5. Start services
-	c := compose.New()
+	c := compose.NewWithRuntime(selectedRuntime)
 	if desktopRuntime != nil {
 		overlay, err := writeDesktopRuntimeOverlay(home, desktopRuntime)
 		if err != nil {
@@ -447,6 +503,9 @@ func runStartMode(cmd *cobra.Command, args []string, existingEngagement string, 
 		return fmt.Errorf("prepare OpenShell gateway: %w; inspect with `decepticon doctor`", gwErr)
 	}
 	ui.Info("Sandbox boundary · OpenShell gateway: " + gwLabel)
+	if strings.TrimSpace(os.Getenv(openshell.AllowUnauthenticatedEnv)) != "1" {
+		ui.Warning("OpenShell admission is authenticated and this stack has no OIDC provider configured, so the default openshell provider will fail with UNAUTHENTICATED. Set " + openshell.AllowUnauthenticatedEnv + "=1 in .env only for the loopback-only local-dev opt-in.")
+	}
 
 	ui.Info("[4/5] Services · starting and waiting for readiness")
 	startServices := func() error { return c.Up(compose.Profiles.CLI, gwProfile) }
@@ -560,6 +619,23 @@ func runStartMode(cmd *cobra.Command, args []string, existingEngagement string, 
 	return nil
 }
 
+// runtimeEngagementEnv names the launcher-owned process binding the runtime and
+// the engagement tools read to learn which engagement /workspace holds.
+const runtimeEngagementEnv = "DECEPTICON_RUNTIME_ENGAGEMENT"
+
+// bindRuntimeEngagement is the one place the launcher declares the engagement
+// bound to /workspace. It takes only the engagement name, so no surface can
+// opt out: a service namespace is bound independently of the host workspace
+// view (a Desktop document root is still mounted at /workspace and still
+// belongs to this engagement). Compose forwards the value to the langgraph and
+// cli services, where the runtime guard and the workspace resolver read it.
+func bindRuntimeEngagement(engagementName string) error {
+	if err := os.Setenv(runtimeEngagementEnv, engagementName); err != nil {
+		return fmt.Errorf("set runtime engagement: %w", err)
+	}
+	return nil
+}
+
 // Interactive sessions consume the API from the CLI container. Service-only
 // launches serve host clients and must continue to verify the published route.
 // inventoryDSN builds the stack-postgres connection string for the asset
@@ -596,11 +672,42 @@ func waitForStartupServices(ctx context.Context, c *compose.Compose, env map[str
 // host.docker.internal in /etc/hosts; native-WSL Docker installs need
 // the Windows host IP from /etc/resolv.conf; an Ollama running inside
 // the WSL distro itself sits on 127.0.0.1. Whichever returns 2xx wins.
+// ensureOpenShellLoopbackOptIn makes the default `openshell` provider
+// work out of the box on this stack's topology. The gateway publishes
+// loopback-only host ports and otherwise lives on the internal bridge
+// network, and the stack ships no OIDC provider — while the SDK
+// SandboxClient sends no bearer token — so authenticated-by-default
+// admission can only fail with UNAUTHENTICATED. When the operator has
+// not set the opt-in at all, persist the loopback-scoped opt-in (=1) to
+// .env once (with a warning) instead of requiring a manual env edit;
+// an explicit value in .env or the process environment (including 0,
+// which fails closed) is always respected.
+func ensureOpenShellLoopbackOptIn(env map[string]string) error {
+	key := openshell.AllowUnauthenticatedEnv
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		env[key] = v
+		return nil
+	}
+	if v := strings.TrimSpace(env[key]); v != "" {
+		return os.Setenv(key, v)
+	}
+	if err := config.SetEnvKeys(config.EnvPath(), map[string]string{key: "1"}); err != nil {
+		return err
+	}
+	env[key] = "1"
+	if err := os.Setenv(key, "1"); err != nil {
+		return err
+	}
+	ui.Warning("Persisted " + key + "=1 in " + config.EnvPath() + ": the OpenShell gateway is reachable only via the internal bridge network and loopback-published ports, and this stack has no OIDC provider for the tokenless SDK client. Set it to 0 in .env to enforce authenticated admission (which fails closed until an OIDC provider is configured).")
+	return nil
+}
+
 // checkDefaultCredentials refuses to start when compose fallback credentials
 // are still in effect. A bare docker compose up remains available for dev,
 // while the supported launcher path cannot expose a default-keyed service.
 func checkDefaultCredentials(env map[string]string) error {
 	insecure := make([]string, 0, len(legacyCredentialDefaults))
+	// BHCE has separate credential repair and an ad activation guard.
 	for name := range legacyCredentialDefaults {
 		if name == "LITELLM_SALT_KEY" && isLegacyCredential(env, name) && env[legacySaltMarker] == "true" && strings.TrimSpace(env[name]) != "" {
 			continue

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import posixpath
+import re
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from functools import partial
@@ -60,9 +61,10 @@ def _objective_submission_schema() -> dict[str, Any]:
     schema["properties"]["any_of"]["items"]["items"] = reference
     schema["properties"]["parent_id"]["anyOf"] = [*reference["anyOf"], {"type": "null"}]
     schema["description"] = (
-        "An OPPLAN objective. Omit id for a new node. phase uses its enum values; "
-        "priority is an integer (1 = highest), never a severity label. Dependencies "
-        "can reference existing IDs or zero-based new-node positions."
+        'An OPPLAN objective. Omit id for a new node, or pass only {"id": "<existing-id>"} '
+        "to keep an existing objective unchanged when appending new nodes. phase uses its enum "
+        "values; priority is an integer (1 = highest), never a severity label. Dependencies can "
+        "reference existing IDs or zero-based new-node positions."
     )
     return schema
 
@@ -146,6 +148,25 @@ def _assign_objective_ids(
                 raise ValueError(f"Objective position {reference} is outside this DAG submission")
             return ids[reference]
         if isinstance(reference, str):
+            if reference in existing_ids:
+                return reference
+            if re.fullmatch(r"(?:0|[1-9][0-9]*)", reference):
+                if len(reference) > len(str(len(ids))):
+                    raise ValueError(
+                        f"Objective position {reference} is outside this DAG submission"
+                    )
+                position = int(reference)
+                if position >= len(ids):
+                    raise ValueError(
+                        f"Objective position {reference} is outside this DAG submission"
+                    )
+                return ids[position]
+            candidate = reference.strip()
+            if re.fullmatch(r"[+-]?[0-9]+", candidate):
+                raise ValueError(
+                    f"Invalid objective position {reference!r}; use a zero-based decimal "
+                    "without signs, whitespace, or leading zeros"
+                )
             return reference
         raise ValueError(f"Invalid objective reference {reference!r}; use an ID or array position")
 
@@ -626,7 +647,8 @@ def build_opplan_tools(backend: BackendProtocol | None = None) -> list:
             "Commit the complete OPPLAN objective DAG. Omit id for each new node; "
             "the server issues a UUID. Reference a new node by its zero-based position "
             "in objectives from blocked_by, any_of, parent_id, or a fact producer_id. "
-            "Existing nodes retain their IDs. expected_revision must match the "
+            'Existing nodes retain their IDs (pass {"id": "<existing-id>"} to keep an '
+            "existing node unchanged when appending new nodes). expected_revision must match the "
             "current plan. Running and terminal objectives cannot be rewritten or removed. "
             "Set workflow_stage on each leaf to its pinned WORKFLOW stage ID. "
             "Use this to create or replan a DAG, then dispatch only ready objectives."
@@ -649,8 +671,19 @@ def build_opplan_tools(backend: BackendProtocol | None = None) -> list:
             )
         try:
             old = {row["id"]: Objective.model_validate(row) for row in state.get("objectives", [])}
+            expanded_objectives = [
+                old[row["id"]].model_dump(mode="json")
+                if (
+                    isinstance(row, dict)
+                    and set(row.keys()) == {"id"}
+                    and isinstance(row["id"], str)
+                    and row["id"] in old
+                )
+                else row
+                for row in objectives
+            ]
             objective_rows, fact_rows, issued = _assign_objective_ids(
-                objectives,
+                expanded_objectives,
                 facts if facts is not None else state.get("plan_facts", []),
                 set(old),
             )
